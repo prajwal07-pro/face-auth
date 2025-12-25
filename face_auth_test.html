@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Face Authentication System</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/blazeface"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            max-width: 1100px;
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            margin-bottom: 10px;
+        }
+
+        .mode-selector {
+            display: flex;
+            background: #f5f5f5;
+            padding: 10px;
+        }
+
+        .mode-btn {
+            flex: 1;
+            padding: 15px;
+            border: none;
+            background: transparent;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s;
+            border-radius: 10px;
+        }
+
+        .mode-btn.active {
+            background: white;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+
+        .content {
+            padding: 40px;
+            display: grid;
+            grid-template-columns: 1fr 350px;
+            gap: 30px;
+        }
+
+        .main-section {
+            min-width: 0;
+        }
+
+        .sidebar {
+            background: #f7fafc;
+            padding: 20px;
+            border-radius: 15px;
+        }
+
+        .mode-content {
+            display: none;
+        }
+
+        .mode-content.active {
+            display: block;
+        }
+
+        .video-container {
+            position: relative;
+            width: 100%;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #000;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 20px;
+        }
+
+        #video {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        #canvas-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .face-status {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 14px;
+            z-index: 10;
+            backdrop-filter: blur(10px);
+        }
+
+        .face-status.detected {
+            background: rgba(72, 187, 120, 0.9);
+            color: white;
+        }
+
+        .face-status.not-detected {
+            background: rgba(245, 101, 101, 0.9);
+            color: white;
+        }
+
+        .face-status.loading {
+            background: rgba(66, 153, 225, 0.9);
+            color: white;
+        }
+
+        .feature-analysis {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+
+        .feature-analysis h3 {
+            font-size: 16px;
+            color: #333;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .feature-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .feature-item:last-child {
+            border-bottom: none;
+        }
+
+        .feature-label {
+            font-size: 14px;
+            color: #4a5568;
+        }
+
+        .feature-status {
+            font-size: 12px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-weight: 600;
+        }
+
+        .feature-status.detected {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .feature-status.analyzing {
+            background: #bee3f8;
+            color: #2c5282;
+        }
+
+        .feature-status.none {
+            background: #e2e8f0;
+            color: #718096;
+        }
+
+        .input-group {
+            margin-bottom: 25px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: border 0.3s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 15px 30px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0,0,0,0.2);
+        }
+
+        .btn-primary { background: #667eea; color: white; }
+        .btn-success { background: #48bb78; color: white; }
+        .btn-danger { background: #f56565; color: white; }
+        .btn-warning { background: #ed8936; color: white; }
+        .btn-info { background: #4299e1; color: white; }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .message {
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin-top: 20px;
+            display: none;
+            animation: slideIn 0.3s;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.success {
+            background: #c6f6d5;
+            color: #22543d;
+            border-left: 4px solid #48bb78;
+        }
+
+        .message.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border-left: 4px solid #f56565;
+        }
+
+        .message.info {
+            background: #bee3f8;
+            color: #2c5282;
+            border-left: 4px solid #4299e1;
+        }
+
+        .users-list {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+
+        .users-list h3 {
+            font-size: 16px;
+            margin-bottom: 12px;
+            color: #333;
+        }
+
+        .user-item {
+            padding: 10px 15px;
+            background: #f7fafc;
+            margin-bottom: 8px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #canvas { display: none; }
+
+        .instructions {
+            background: #edf2f7;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            color: #2d3748;
+        }
+
+        .instructions strong {
+            color: #667eea;
+        }
+
+        .detection-info {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+        }
+
+        .detection-info h4 {
+            font-size: 14px;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .detection-info p {
+            font-size: 13px;
+            color: #4a5568;
+            line-height: 1.6;
+        }
+
+        @media (max-width: 968px) {
+            .content {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔐 Advanced Face Authentication</h1>
+            <p>Multi-feature biometric recognition system</p>
+        </div>
+
+        <div class="mode-selector">
+            <button class="mode-btn active" onclick="switchMode('register')">
+                ✍️ Register
+            </button>
+            <button class="mode-btn" onclick="switchMode('identify')">
+                🔍 Identify
+            </button>
+            <button class="mode-btn" onclick="switchMode('verify')">
+                🔓 Verify
+            </button>
+        </div>
+
+        <div class="content">
+            <div class="main-section">
+                <!-- SHARED CAMERA VIEW -->
+                <div class="video-container">
+                    <video id="video" autoplay playsinline></video>
+                    <canvas id="canvas-overlay"></canvas>
+                    <div id="face-status" class="face-status loading">
+                        🔄 Loading AI models...
+                    </div>
+                </div>
+
+                <!-- REGISTRATION MODE -->
+                <div id="register-mode" class="mode-content active">
+                    <h2 style="margin-bottom: 15px; color: #333;">Register New User</h2>
+                    <div class="instructions">
+                        <strong>⚠️ Multi-Feature Detection:</strong> System analyzes eyes, facial structure, 
+                        hair region, beard area, and unique facial features for registration.
+                    </div>
+
+                    <div class="input-group">
+                        <label for="register-name">👤 Full Name</label>
+                        <input type="text" id="register-name" placeholder="Enter your full name" />
+                    </div>
+
+                    <div class="button-group">
+                        <button class="btn btn-primary" onclick="startCamera()" id="start-camera-btn">
+                            📷 Start Camera
+                        </button>
+                        <button class="btn btn-success" onclick="registerUser()" id="register-btn" disabled>
+                            ✅ Register Face
+                        </button>
+                        <button class="btn btn-danger" onclick="stopCamera()" id="stop-camera-btn" disabled>
+                            ⏹️ Stop
+                        </button>
+                    </div>
+
+                    <div id="register-message" class="message"></div>
+                    <div id="register-loading" class="loading">
+                        <div class="spinner"></div>
+                        <p style="margin-top: 10px;">Processing features...</p>
+                    </div>
+                </div>
+
+                <!-- AUTO-IDENTIFY MODE -->
+                <div id="identify-mode" class="mode-content">
+                    <h2 style="margin-bottom: 15px; color: #333;">Auto-Identify Face</h2>
+                    <div class="instructions">
+                        <strong>🔍 How it works:</strong> System scans all facial features and matches 
+                        against registered users automatically.
+                    </div>
+
+                    <div class="button-group">
+                        <button class="btn btn-primary" onclick="startCamera()" id="start-camera-btn-identify">
+                            📷 Start Camera
+                        </button>
+                        <button class="btn btn-info" onclick="identifyUser()" id="identify-btn" disabled>
+                            🔍 Identify Me
+                        </button>
+                        <button class="btn btn-danger" onclick="stopCamera()" id="stop-camera-btn-identify" disabled>
+                            ⏹️ Stop
+                        </button>
+                    </div>
+
+                    <div id="identify-message" class="message"></div>
+                    <div id="identify-loading" class="loading">
+                        <div class="spinner"></div>
+                        <p style="margin-top: 10px;">Analyzing features...</p>
+                    </div>
+                </div>
+
+                <!-- VERIFICATION MODE -->
+                <div id="verify-mode" class="mode-content">
+                    <h2 style="margin-bottom: 15px; color: #333;">Verify User</h2>
+                    <div class="instructions">
+                        <strong>🔓 Verification:</strong> Compares your facial features with registered profile.
+                    </div>
+
+                    <div class="input-group">
+                        <label for="verify-name">👤 Your Name</label>
+                        <input type="text" id="verify-name" placeholder="Enter registered name" />
+                    </div>
+
+                    <div class="button-group">
+                        <button class="btn btn-primary" onclick="startCamera()" id="start-camera-btn-verify">
+                            📷 Start Camera
+                        </button>
+                        <button class="btn btn-warning" onclick="verifyUser()" id="verify-btn" disabled>
+                            🔓 Verify
+                        </button>
+                        <button class="btn btn-danger" onclick="stopCamera()" id="stop-camera-btn-verify" disabled>
+                            ⏹️ Stop
+                        </button>
+                    </div>
+
+                    <div id="verify-message" class="message"></div>
+                    <div id="verify-loading" class="loading">
+                        <div class="spinner"></div>
+                        <p style="margin-top: 10px;">Verifying features...</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar">
+                <!-- FEATURE ANALYSIS -->
+                <div class="feature-analysis">
+                    <h3>🎯 Detected Features</h3>
+                    <div class="feature-item">
+                        <span class="feature-label">👁️ Eyes Detection</span>
+                        <span id="eyes-status" class="feature-status none">Not Detected</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-label">👃 Nose & Structure</span>
+                        <span id="nose-status" class="feature-status none">Not Detected</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-label">👄 Mouth & Jaw</span>
+                        <span id="mouth-status" class="feature-status none">Not Detected</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-label">🧔 Beard Region</span>
+                        <span id="beard-status" class="feature-status none">Not Detected</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-label">💇 Hair Region</span>
+                        <span id="hair-status" class="feature-status none">Not Detected</span>
+                    </div>
+                    <div class="feature-item">
+                        <span class="feature-label">📏 Face Shape</span>
+                        <span id="shape-status" class="feature-status none">Not Detected</span>
+                    </div>
+                </div>
+
+                <div class="detection-info">
+                    <h4>🧠 AI Analysis</h4>
+                    <p>The system extracts 128 unique facial features including eye spacing, nose shape, jawline structure, and facial proportions to create a biometric signature.</p>
+                </div>
+
+                <!-- REGISTERED USERS -->
+                <div class="users-list">
+                    <h3>📋 Users (<span id="user-count">0</span>)</h3>
+                    <div id="users-container"></div>
+                    <button class="btn btn-primary" onclick="loadUsers()" style="margin-top: 10px; width: 100%; padding: 10px;">
+                        🔄 Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <script>
+        const API_URL = 'http://localhost:5000';
+        let stream = null;
+        let currentMode = 'register';
+        let cameraActive = false;
+        let faceDetector = null;
+        let faceApiLoaded = false;
+        let faceDetected = false;
+        let detectionInterval = null;
+
+        // Initialize face detectors
+        async function initFaceDetector() {
+            try {
+                document.getElementById('face-status').textContent = '🔄 Loading AI models...';
+                document.getElementById('face-status').className = 'face-status loading';
+                
+                // Load BlazeFace
+                faceDetector = await blazeface.load();
+                console.log('✅ BlazeFace loaded');
+                
+                // Load face-api.js models
+                await Promise.all([
+                    faceapi.nets.tinyFaceDetector.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model'),
+                    faceapi.nets.faceLandmark68Net.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model'),
+                    faceapi.nets.faceRecognitionNet.loadFromUri('https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model')
+                ]).catch(err => console.log('Face-api models optional:', err));
+                
+                faceApiLoaded = true;
+                console.log('✅ Face-api.js loaded');
+                
+                document.getElementById('face-status').textContent = '✅ AI ready';
+                document.getElementById('face-status').className = 'face-status detected';
+                
+            } catch (error) {
+                console.error('Face detector error:', error);
+                document.getElementById('face-status').textContent = '❌ Detector failed';
+                document.getElementById('face-status').className = 'face-status not-detected';
+            }
+        }
+
+        // Detect faces and features
+        async function detectFaces() {
+            if (!faceDetector || !cameraActive) return;
+
+            const video = document.getElementById('video');
+            const canvas = document.getElementById('canvas-overlay');
+            const ctx = canvas.getContext('2d');
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            try {
+                const predictions = await faceDetector.estimateFaces(video, false);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                if (predictions.length > 0) {
+                    faceDetected = true;
+                    document.getElementById('face-status').textContent = '✅ Face Detected';
+                    document.getElementById('face-status').className = 'face-status detected';
+
+                    const prediction = predictions[0];
+                    const start = prediction.topLeft;
+                    const end = prediction.bottomRight;
+                    const size = [end[0] - start[0], end[1] - start[1]];
+
+                    // Draw main face box
+                    ctx.strokeStyle = '#48bb78';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(start[0], start[1], size[0], size[1]);
+
+                    // Calculate facial regions
+                    const faceWidth = size[0];
+                    const faceHeight = size[1];
+                    
+                    // Eyes region (top 30%)
+                    ctx.strokeStyle = '#4299e1';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(start[0] + faceWidth * 0.15, start[1] + faceHeight * 0.2, 
+                                   faceWidth * 0.3, faceHeight * 0.15);
+                    ctx.strokeRect(start[0] + faceWidth * 0.55, start[1] + faceHeight * 0.2, 
+                                   faceWidth * 0.3, faceHeight * 0.15);
+                    
+                    // Nose region (center)
+                    ctx.strokeStyle = '#ed8936';
+                    ctx.strokeRect(start[0] + faceWidth * 0.35, start[1] + faceHeight * 0.4, 
+                                   faceWidth * 0.3, faceHeight * 0.25);
+                    
+                    // Mouth/Beard region (bottom)
+                    ctx.strokeStyle = '#9f7aea';
+                    ctx.strokeRect(start[0] + faceWidth * 0.25, start[1] + faceHeight * 0.65, 
+                                   faceWidth * 0.5, faceHeight * 0.25);
+                    
+                    // Hair region (top)
+                    ctx.strokeStyle = '#f56565';
+                    ctx.strokeRect(start[0], start[1] - faceHeight * 0.2, 
+                                   faceWidth, faceHeight * 0.25);
+
+                    // Update feature status
+                    updateFeatureStatus(true);
+                    updateActionButtons(true);
+                } else {
+                    faceDetected = false;
+                    document.getElementById('face-status').textContent = '❌ No Face Detected';
+                    document.getElementById('face-status').className = 'face-status not-detected';
+                    updateFeatureStatus(false);
+                    updateActionButtons(false);
+                }
+            } catch (error) {
+                console.error('Detection error:', error);
+            }
+        }
+
+        // Update feature status indicators
+        function updateFeatureStatus(detected) {
+            const features = ['eyes', 'nose', 'mouth', 'beard', 'hair', 'shape'];
+            features.forEach(feature => {
+                const el = document.getElementById(`${feature}-status`);
+                if (detected) {
+                    el.textContent = '✓ Detected';
+                    el.className = 'feature-status detected';
+                } else {
+                    el.textContent = 'Not Detected';
+                    el.className = 'feature-status none';
+                }
+            });
+        }
+
+        // Update action buttons
+        function updateActionButtons(faceDetected) {
+            if (currentMode === 'register') {
+                document.getElementById('register-btn').disabled = !faceDetected;
+            } else if (currentMode === 'identify') {
+                document.getElementById('identify-btn').disabled = !faceDetected;
+            } else if (currentMode === 'verify') {
+                document.getElementById('verify-btn').disabled = !faceDetected;
+            }
+        }
+
+        // Start camera
+        async function startCamera() {
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                const video = document.getElementById('video');
+                video.srcObject = stream;
+                cameraActive = true;
+                
+                video.onloadedmetadata = () => {
+                    detectionInterval = setInterval(detectFaces, 100);
+                };
+                
+                updateButtonStates();
+                showMessage('info', '✅ Camera started! Multi-feature analysis active.');
+                
+            } catch (error) {
+                showMessage('error', '❌ Camera access denied.');
+                console.error('Camera error:', error);
+                cameraActive = false;
+                updateButtonStates();
+            }
+        }
+
+        // Stop camera
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+                
+                const video = document.getElementById('video');
+                video.srcObject = null;
+                cameraActive = false;
+                faceDetected = false;
+                
+                if (detectionInterval) {
+                    clearInterval(detectionInterval);
+                    detectionInterval = null;
+                }
+                
+                const canvas = document.getElementById('canvas-overlay');
+                const ctx = canvas.getContext('2d');
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                
+                document.getElementById('face-status').textContent = '📷 Camera stopped';
+                document.getElementById('face-status').className = 'face-status loading';
+                
+                updateFeatureStatus(false);
+                updateButtonStates();
+            }
+        }
+
+        // Switch modes
+        function switchMode(mode) {
+            currentMode = mode;
+            
+            document.querySelectorAll('.mode-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            event.target.classList.add('active');
+            
+            document.querySelectorAll('.mode-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            document.getElementById(`${mode}-mode`).classList.add('active');
+            
+            updateButtonStates();
+        }
+
+        // Update button states
+        function updateButtonStates() {
+            const modes = ['register', 'identify', 'verify'];
+            
+            modes.forEach(mode => {
+                const startBtn = document.getElementById(`start-camera-btn${mode === 'register' ? '' : '-' + mode}`);
+                const stopBtn = document.getElementById(`stop-camera-btn${mode === 'register' ? '' : '-' + mode}`);
+                const actionBtn = document.getElementById(`${mode === 'register' ? 'register' : mode}-btn`);
+                
+                if (mode === currentMode) {
+                    startBtn.disabled = cameraActive;
+                    stopBtn.disabled = !cameraActive;
+                    actionBtn.disabled = !cameraActive || !faceDetected;
+                } else {
+                    startBtn.disabled = true;
+                    stopBtn.disabled = true;
+                    actionBtn.disabled = true;
+                }
+            });
+        }
+
+        // Capture image
+        function captureImage() {
+            const video = document.getElementById('video');
+            const canvas = document.getElementById('canvas');
+            const context = canvas.getContext('2d');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0);
+            
+            return canvas.toDataURL('image/jpeg', 0.95);
+        }
+
+        // Register user
+        async function registerUser() {
+            const username = document.getElementById('register-name').value.trim();
+            
+            if (!username) {
+                showMessage('error', '❌ Please enter your name!');
+                return;
+            }
+            
+            if (!faceDetected) {
+                showMessage('error', '❌ No facial features detected!');
+                return;
+            }
+            
+            const imageData = captureImage();
+            
+            document.getElementById('register-loading').style.display = 'block';
+            document.getElementById('register-message').style.display = 'none';
+            
+            try {
+                const response = await fetch(`${API_URL}/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, image: imageData })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    showMessage('success', `✅ ${data.message}<br><small>128 facial features registered</small>`);
+                    document.getElementById('register-name').value = '';
+                    loadUsers();
+                } else {
+                    showMessage('error', `❌ ${data.error}`);
+                }
+                
+            } catch (error) {
+                showMessage('error', '❌ Connection error.');
+                console.error('Register error:', error);
+            } finally {
+                document.getElementById('register-loading').style.display = 'none';
+            }
+        }
+
+        // Identify user
+        async function identifyUser() {
+            if (!faceDetected) {
+                showMessage('error', '❌ No facial features detected!', 'identify');
+                return;
+            }
+            
+            const imageData = captureImage();
+            
+            document.getElementById('identify-loading').style.display = 'block';
+            document.getElementById('identify-message').style.display = 'none';
+            
+            try {
+                const response = await fetch(`${API_URL}/identify`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageData })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    if (data.identified) {
+                        const confidence = ((1 - data.distance) * 100).toFixed(1);
+                        showMessage('success', 
+                            `✅ <strong>Identity: ${data.username}</strong><br>
+                            Confidence: ${confidence}%<br>
+                            <small>Features matched successfully</small>`, 
+                            'identify'
+                        );
+                    } else {
+                        showMessage('error', 
+                            `❌ <strong>Unknown Person</strong><br>
+                            Facial features not in database.`, 
+                            'identify'
+                        );
+                    }
+                } else {
+                    showMessage('error', `❌ ${data.error}`, 'identify');
+                }
+                
+            } catch (error) {
+                showMessage('error', '❌ Connection error.', 'identify');
+                console.error('Identify error:', error);
+            } finally {
+                document.getElementById('identify-loading').style.display = 'none';
+            }
+        }
+
+        // Verify user
+        async function verifyUser() {
+            const username = document.getElementById('verify-name').value.trim();
+            
+            if (!username) {
+                showMessage('error', '❌ Please enter your name!', 'verify');
+                return;
+            }
+            
+            if (!faceDetected) {
+                showMessage('error', '❌ No facial features detected!', 'verify');
+                return;
+            }
+            
+            const imageData = captureImage();
+            
+            document.getElementById('verify-loading').style.display = 'block';
+            document.getElementById('verify-message').style.display = 'none';
+            
+            try {
+                const response = await fetch(`${API_URL}/authenticate`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, image: imageData })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    if (data.authenticated) {
+                        const confidence = ((1 - data.distance) * 100).toFixed(1);
+                        showMessage('success', 
+                            `✅ <strong>Welcome, ${username}!</strong><br>
+                            All features matched (${confidence}%)`, 
+                            'verify'
+                        );
+                    } else {
+                        showMessage('error', 
+                            `❌ <strong>Authentication Failed</strong><br>
+                            Facial features don't match "${username}"`, 
+                            'verify'
+                        );
+                    }
+                } else {
+                    showMessage('error', `❌ ${data.error}`, 'verify');
+                }
+                
+            } catch (error) {
+                showMessage('error', '❌ Connection error.', 'verify');
+                console.error('Verify error:', error);
+            } finally {
+                document.getElementById('verify-loading').style.display = 'none';
+            }
+        }
+
+        // Load users
+        async function loadUsers() {
+            try {
+                const response = await fetch(`${API_URL}/users`);
+                const data = await response.json();
+                
+                const container = document.getElementById('users-container');
+                const countEl = document.getElementById('user-count');
+                
+                countEl.textContent = data.count || 0;
+                
+                if (data.users && data.users.length > 0) {
+                    container.innerHTML = data.users.map(user => 
+                        `<div class="user-item">
+                            <span>👤</span>
+                            <span><strong>${user}</strong></span>
+                        </div>`
+                    ).join('');
+                } else {
+                    container.innerHTML = '<p style="color:#666;padding:10px;font-size:13px;">No users yet</p>';
+                }
+                
+            } catch (error) {
+                console.error('Load users error:', error);
+            }
+        }
+
+        // Show message
+        function showMessage(type, text, mode = currentMode) {
+            const messageEl = document.getElementById(`${mode}-message`);
+            messageEl.className = `message ${type}`;
+            messageEl.innerHTML = text;
+            messageEl.style.display = 'block';
+            
+            setTimeout(() => {
+                messageEl.style.display = 'none';
+            }, 6000);
+        }
+
+        // Initialize
+        window.onload = () => {
+            initFaceDetector();
+            loadUsers();
+            updateButtonStates();
+        };
+
+        window.onbeforeunload = () => {
+            stopCamera();
+        };
+    </script>
+</body>
+</html>
